@@ -1,4 +1,4 @@
-;   Status: INCOMPLETE
+;   AI usage declaration (chatgpt 6.1 sol, high): Modification of via test program and clarification of TXS
 ;
 ;   TODO:
 ;     - Assign port outputs for ram retrieval indicator
@@ -9,43 +9,36 @@
 
 !cpu w65c02
 
-;   const
-PORTB = $6000   ;   via output port (b is default)
-DDRB  = $6002   ;   via configuration
+;const
+PORTB = $6000
+DDRB  = $6002
+
 * = $8000
 
-
-;jsr and rts
 ramInit:
-    SEI         ;   set maskable interrupts as disabled
-    
-    ; configure all eight pins as outputs
+    SEI                 ;   set maskable interrupts as disabled
+
     LDX #$FF
-    STX DDRB
+    TXS                 ;   initialize stack pointer to $FF
+    STX DDRB            ;   configure Port B as outputs
 
-    LDX #$00    ;   clear x register
+    LDX #$00            ;   clear x register
 
-ramTest:
-    
-;ramTest:
-;    LDA #$AA    ;   test pattern 10101010
-;    STA 
+ramLoop:
+    LDX #$06            ;   execution reaches here after RTS
+    STX PORTB           ;   display 6 after returning successfully
 
-memorySuccessful:
-    LDY #$FF    ;   LED pattern 11111111
-    JMP viaOutput
+    JSR ramSubroutine   ;   save return information in stack RAM
+    JMP ramLoop        ;   loop back to 6
 
-memoryFailed:
-    LDY #$EA    ;   LED pattern 11101010
-    JMP viaOutput
-
-viaOutput:
-    STY PORTB   ;   Output result via LED pattern.
+ramSubroutine:
+    LDX #$07
+    STX PORTB           ;   display 7 inside the subroutine
+    RTS                 ;   recover return information from RAM
 
 ramFault:
-    JMP ramFault    ;   trap unexpected interrupts
+    JMP ramFault
 
-;   Pad the ROM and place the interrupt/reset vectors.
 !fill $fffa - *, $ea    ;   pad w/ NOPs
 !word ramFault          ;   NMI vector
 !word ramInit           ;   reset vector
