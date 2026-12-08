@@ -1,80 +1,148 @@
-;   to do:
-;   - v1: print out a singular character on LCD screen
-;   - v2: print out entire string of characters on screen
-
 !cpu w65c02
 
-;   const
-PORTB = $6000   ;   via output port for display
-PORTA = $6001   ;   via output port for display enable
-DDRB = $6002    ;   config via output port b
-DDRA = $6003    ;   config via output port a
+; VIA registers
+PORTB = $6000
+PORTA = $6001
+DDRB  = $6002
+DDRA  = $6003
 
-E = $80     ;   display enable
-RW = $40    ;   read/write enable
-RS = $20    ;   register select
+; LCD control signals on port A
+E  = $80              ; PA7 -> LCD Enable
+RW = $40              ; PA6 -> LCD Read/Write
+RS = $20              ; PA5 -> LCD Register Select
+
 * = $8000
 
 viaInit:
-    SEI         ;   set maskable interrupts as disabled
+    SEI
+    CLD
 
-    ;   config all eight pins as outputs, init stack pointer 
+    ; Initialize stack pointer.
+    ; Requires working RAM at $0100-$01FF.
     LDX #$FF
     TXS
-    STX DDRB
-    
-    ;   config pins 5-7 (designated to RS, RW, E) as outputs
-    LDX #$E0
-    STX DDRA
 
-    LDX #$00    ;   clear x register, initializes counter
-    JMP lcdInit
+    ; Start with data and control output latches low.
+    STZ PORTA
+    STZ PORTB
+
+    ; PB0-PB7 are outputs connected to LCD DB0-DB7.
+    LDA #$FF
+    STA DDRB
+
+    ; PA5-PA7 are outputs.
+    LDA #$E0
+    STA DDRA
+
+    ; Wait at least approximately 50 ms at <= 1 MHz.
+    LDX #10
+
+powerWait:
+    JSR delay
+    DEX
+    BNE powerWait
 
 lcdInit:
-    ;   Set top 3 pins on port A to output
-    LDA #$E0
-    STA PORTA
-    
-    ;   Set 8-bit mode, 2 ln disp, 5x10 font
-    LDA #%00111100  
-    STA PORTB
-    JSR lcdInstruction  ;   also counts as a ram test I guess
-    
-    ;   set display on, cursor on, blink on
-    LDA #%00001111  
-    STA PORTB
-    JSR lcdInstruction  ;   
+    ; Initialize the 8-bit interface.
+    ; Each call includes a delay.
+    LDA #$30
+    JSR lcdInstruction
 
-    ;   inc and shift cursor, don't scroll text
-    LDA #%00000110      
-    STA PORTB
-    JSR lcdInstruction  ;
+    LDA #$30
+    JSR lcdInstruction
 
+    LDA #$30
+    JSR lcdInstruction
+
+    ; 8-bit interface, two lines, 5x8 font.
+    LDA #$38
+    JSR lcdInstruction
+
+    ; Display off while configuring.
+    LDA #$08
+    JSR lcdInstruction
+
+    ; Clear display and reset cursor position.
+    LDA #$01
+    JSR lcdInstruction
+
+    ; Increment cursor after writes; do not scroll.
+    LDA #$06
+    JSR lcdInstruction
+
+    ; Display on, cursor on, blink on.
+    LDA #$0F
+    JSR lcdInstruction
+
+    ; Print one character at the first position.
     LDA #"F"
-    STA PORTB
+    JSR lcdCharacter
 
-    LDA #RS  ;   clr rs/rw/e bits
-    STA PORTA
-    LDA #(RS | E)  ;   set enable pin to send instruction
-    STA PORTA
-    LDA #RS  ;   clr rs/rw/e bits
-    STA PORTA
-    
+done:
+    JMP done
 
+; --------------------------------------------------
+; Send an LCD command.
+; Input: A = command
+; Clobbers A; preserves X and Y.
+; --------------------------------------------------
 lcdInstruction:
-    LDA #0  ;   clr rs/rw/e bits
-    STA PORTA
-    LDA #E  ;   set enable pin to send instruction
-    STA PORTA
-    LDA #0  ;   clr rs/rw/e bits
-    STA PORTA
-    RTS     ;   jump back from subroutine
+    STA PORTB
+    LDA #0            ; RS=0, RW=0, E=0
+    JMP lcdWrite
 
+; --------------------------------------------------
+; Send a character.
+; Input: A = character code
+; Clobbers A; preserves X and Y.
+; --------------------------------------------------
+lcdCharacter:
+    STA PORTB
+    LDA #RS           ; RS=1, RW=0, E=0
+
+; Shared write sequence.
+lcdWrite:
+    STA PORTA         ; Establish control signals, E low
+
+    ORA #E
+    STA PORTA         ; E high
+
+    AND #$7F
+    STA PORTA         ; E low: complete the write
+
+    JSR delay         ; Wait for LCD to finish
+    RTS
+
+; --------------------------------------------------
+; Approximately 5.1 ms at 1 MHz; longer below 1 MHz.
+; Long enough for ordinary commands and clear/home.
+; Preserves X and Y.
+; --------------------------------------------------
+delay:
+    PHX
+    PHY
+    LDY #4
+
+delayOuter:
+    LDX #$FF
+
+delayInner:
+    DEX
+    BNE delayInner
+
+    DEY
+    BNE delayOuter
+
+    PLY
+    PLX
+    RTS
+
+; Trap unexpected NMI or IRQ/BRK.
 lcdFault:
-    JMP lcdFault    ;   trap unexpected interrupts
+    JMP lcdFault
 
-;   Pad the ROM and place the interrupt/reset vectors.
-!fill $fffa - *, $ea    ;   pad w/ NOPs
-!word lcdFault          ;   NMI vector
-!word lcdInit           ;   reset vector
-!word lcdFault          ;   IRQ/BRK vector
+; Pad ROM and install vectors.
+!fill $FFFA - *, $EA
+!word lcdFault        ; $FFFA: NMI
+!word viaInit         ; $FFFC: RESET
+!word lcdFault        ; $FFFE: IRQ/BRK
