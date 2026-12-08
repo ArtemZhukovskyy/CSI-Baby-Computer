@@ -1,0 +1,49 @@
+
+; ******** Source: ramTest.asm
+     1                          ;   AI usage declaration (chatgpt 6.1 sol, high): Modification of via test program and clarification of TXS
+     2                          ;
+     3                          ;   TODO:
+     4                          ;     - Assign port outputs for ram retrieval indicator
+     5                          ;     - Store test pattern in memory
+     6                          ;     - Load pattern in new register
+     7                          ;     - Compare register to stored value
+     8                          ;     - Output result to via
+     9                          
+    10                          !cpu w65c02
+    11                          
+    12                          ;const
+    13                          PORTB = $6000
+    14                          DDRB  = $6002
+    15                          
+    16                          * = $8000
+    17                          
+    18                          ramInit:
+    19  8000 78                     SEI                 ;   set maskable interrupts as disabled
+    20                          
+    21  8001 a2ff                   LDX #$FF
+    22  8003 9a                     TXS                 ;   initialize stack pointer to $FF
+    23  8004 8e0260                 STX DDRB            ;   configure Port B as outputs
+    24                          
+    25  8007 a200                   LDX #$00            ;   clear x register
+    26                          
+    27                          ramLoop:
+    28  8009 a206                   LDX #$06            ;   execution reaches here after RTS
+    29  800b 8e0060                 STX PORTB           ;   display 6 after returning successfully
+    30                          
+    31  800e 201480                 JSR ramSubroutine   ;   save return information in stack RAM
+    32  8011 4c0980                 JMP ramLoop        ;   loop back to 6
+    33                          
+    34                          ramSubroutine:
+    35  8014 a207                   LDX #$07
+    36  8016 8e0060                 STX PORTB           ;   display 7 inside the subroutine
+    37  8019 60                     RTS                 ;   recover return information from RAM
+    38                          
+    39                          ramFault:
+    40  801a 4c1a80                 JMP ramFault
+    41                          
+    42  801d eaeaeaeaeaeaeaea...!fill $fffa - *, $ea    ;   pad w/ NOPs
+    43  fffa 1a80               !word ramFault          ;   NMI vector
+    44  fffc 0080               !word ramInit           ;   reset vector
+    45  fffe 1a80               !word ramFault          ;   IRQ/BRK vector
+
+; ******** done

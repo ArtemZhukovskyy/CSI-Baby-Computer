@@ -1,0 +1,83 @@
+
+; ******** Source: lcdTest.asm
+     1                          ;   to do:
+     2                          ;   - v1: print out a singular character on LCD screen
+     3                          ;   - v2: print out entire string of characters on screen
+     4                          
+     5                          !cpu w65c02
+     6                          
+     7                          ;   const
+     8                          PORTB = $6000   ;   via output port for display
+     9                          PORTA = $6001   ;   via output port for display enable
+    10                          DDRB = $6002    ;   config via output port b
+    11                          DDRA = $6003    ;   config via output port a
+    12                          
+    13                          E = $80     ;   display enable
+    14                          RW = $40    ;   read/write enable
+    15                          RS = $20    ;   register select
+    16                          * = $8000
+    17                          
+    18                          viaInit:
+    19                          ;    SEI         ;   set maskable interrupts as disabled
+    20                          
+    21                              ; config all eight pins as outputs
+    22  8000 a2ff                   LDX #$FF
+    23  8002 8e0260                 STX DDRB
+    24                          
+    25                              ;   config pins 5-7 (designated to RS, RW, E) as outputs
+    26  8005 a2e0                   LDX #$E0
+    27  8007 8e0360                 STX DDRA
+    28                          
+    29  800a a200                   LDX #$00    ;   clear x register, initializes counter
+    30  800c 4c0f80                 JMP lcdInit
+    31                          
+    32                          lcdInit:
+    33                              ;   Set top 3 pins on port A to output
+    34  800f a9e0                   LDA #$E0
+    35  8011 8d0160                 STA PORTA
+    36                              
+    37                              ;   Set 8-bit mode, 2 ln disp, 5x10 font
+    38  8014 a93c                   LDA #%00111100  
+    39  8016 8d0060                 STA PORTB
+    40  8019 204080                 JSR lcdInstruction  ;   also counts as a ram test I guess
+    41                              
+    42                              ;   set display on, cursor on, blink on
+    43  801c a90f                   LDA #%00001111  
+    44  801e 8d0060                 STA PORTB
+    45  8021 204080                 JSR lcdInstruction  ;   
+    46                          
+    47                              ;   inc and shift cursor, don't scroll text
+    48  8024 a906                   LDA #%00000110      
+    49  8026 8d0060                 STA PORTB
+    50  8029 204080                 JSR lcdInstruction  ;
+    51                          
+    52  802c a946                   LDA #"F"
+    53  802e 8d0060                 STA PORTB
+    54                          
+    55  8031 a920                   LDA #RS  ;   clr rs/rw/e bits
+    56  8033 8d0160                 STA PORTA
+    57  8036 a9a0                   LDA #(RS | E)  ;   set enable pin to send instruction
+    58  8038 8d0160                 STA PORTA
+    59  803b a920                   LDA #RS  ;   clr rs/rw/e bits
+    60  803d 8d0160                 STA PORTA
+    61                              
+    62                          
+    63                          lcdInstruction:
+    64  8040 a900                   LDA #0  ;   clr rs/rw/e bits
+    65  8042 8d0160                 STA PORTA
+    66  8045 a980                   LDA #E  ;   set enable pin to send instruction
+    67  8047 8d0160                 STA PORTA
+    68  804a a900                   LDA #0  ;   clr rs/rw/e bits
+    69  804c 8d0160                 STA PORTA
+    70  804f 60                     RTS     ;   jump back from subroutine
+    71                          
+    72                          lcdFault:
+    73  8050 4c5080                 JMP lcdFault    ;   trap unexpected interrupts
+    74                          
+    75                          ;   Pad the ROM and place the interrupt/reset vectors.
+    76  8053 eaeaeaeaeaeaeaea...!fill $fffa - *, $ea    ;   pad w/ NOPs
+    77  fffa 5080               !word lcdFault          ;   NMI vector
+    78  fffc 0f80               !word lcdInit           ;   reset vector
+    79  fffe 5080               !word lcdFault          ;   IRQ/BRK vector
+
+; ******** done
